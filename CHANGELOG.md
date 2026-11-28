@@ -2,6 +2,23 @@
 
 All notable changes and formal Change Requests (CRs) for `hostel-ops` are documented in this file.
 
+## [0.10.1] - 2026-11-28
+
+### Fixed
+- **BUG-006:** Pass authoritative PostgreSQL `clean_state` into `verify_checkin_event` and guard `commit_verified_checkin` with `WHERE clean_state = 'CLEAN'`.
+- **CAPA-014 & FEAT-011:** Add Z3 `unsat_core()` diagnostics, English-only `*.py` hygiene gate, deduplicated `CHANGELOG.md`, standalone Docker setup, and `--offline` demo.
+
+## [0.10.0] - 2026-11-23 — CR-029..CR-031: Cross-Agent Traceability, Red-Teaming, Business UAT & Version Sync
+### Objective & Risk Mitigated
+- **Closed Residual Risk:** Synchronized `hostel-ops` package metadata and cross-cluster contract assertions to `v0.10.0` (`CAPA-011`) while verifying Hop-4 `FastMCP` `stdio` worker compatibility with W3C `trace_id` propagation (`CR-029` / `FEAT-003`), `PyRIT` split-leg ledger/dirty-room red-teaming (`CR-030` / `FEAT-004`), and Business UAT workflow `UAT-4` (`CR-031` / `FEAT-005`).
+- **Traceability:** Change Requests `CR-029`, `CR-030`, and `CR-031` (`pyproject.toml`, `tests/test_sbom_and_contracts.py`).
+
+### Added & Changed
+- `pyproject.toml` & `tests/test_sbom_and_contracts.py` (`CAPA-011`): Updated `[project].version` and cluster contract version assertion to `"0.10.0"`.
+
+### Verification Evidence
+- `./scripts/run_logged.sh v0100_verify -- bash -c '.venv/bin/ruff check src tests && .venv/bin/mypy src tests --strict && .venv/bin/pytest -v -m "not integration"'`: `All checks passed!`, `Success: no issues found in 14 source files`, `30 passed, 2 deselected`.
+
 ## [0.9.0] - 2026-11-23 — CR-026: Shared `CycloneDX` PEP 610 `file://` Sanitizer CLI Integration
 ### Objective & Risk Mitigated
 - **Closed Residual Risk:** Replaced local inline PEP 610 `file://` SBOM sanitization in `tests/test_sbom_and_contracts.py` with delegation to the shared `sandbox_init.sbom` sanitizer CLI (`CAPA-007`) while retaining an isolated single-repo CI fallback.
@@ -48,51 +65,6 @@ All notable changes and formal Change Requests (CRs) for `hostel-ops` are docume
 ### Verification Evidence
 - `ruff check .` & `mypy --strict`: `0` issues across all source and test modules.
 - `pytest -m "not integration"`: All unit, contract, hygiene, and documentation quality tests green (`+2` new counterexample cases).
-
-## [0.6.0] - 2026-11-22 — CR-014, CR-015 & CR-016: Pre-Public Hygiene Gate, Portfolio Sync & Public CI / CycloneDX Activation
-### Objective & Risk Mitigated
-- **Closed Residual Risk:** Enforced automated pre-public secret/PII hygiene checks, synchronized `README.md` and `docs/ARCHITECTURE.md` with live `btree_gist` TOCTOU concurrency (`23P01`) and property verification metrics, and activated GitHub Actions CI + `CycloneDX` SBOM generation.
-- **Traceability:** Branches `feat/cr-014-release-hygiene-gate` (`f469b84`), `feat/cr-015-portfolio-landing-sync` (`d64daa3`), and `CR-016` CI promotion merged via `--no-ff`; releases `v0.6.0`.
-
-### Added
-- `tests/test_release_hygiene.py`: Pre-public tracked-file secret/PII scanner and CI readiness assertions.
-- `docs/ci/ci.yml` -> `.github/workflows/ci.yml` & `scripts/publish_to_github.sh`: Automated CI verification and `CycloneDX` SBOM artifact generation.
-- `README.md` & `docs/ARCHITECTURE.md`: Added empirical concurrency and property verification benchmark table.
-
-### Verification Evidence
-- `./scripts/run_logged.sh cr015_ruff`: `All checks passed!`
-- `./scripts/run_logged.sh cr015_mypy`: `Success: no issues found in 13 source files`
-- `./scripts/run_logged.sh cr015_pytest`: `26 passed, 2 deselected`
-
-## [0.6.0] - 2026-11-22 — CR-014, CR-015 & CR-016: Pre-Public Hygiene Gate, Portfolio Sync & Public CI / CycloneDX Activation
-### Objective & Risk Mitigated
-- **Closed Residual Risk:** Enforced automated pre-public secret/PII hygiene checks, synchronized `README.md` and `docs/ARCHITECTURE.md` with live `btree_gist` TOCTOU concurrency (`23P01`) and property verification metrics, and activated GitHub Actions CI + `CycloneDX` SBOM generation.
-- **Traceability:** Branches `feat/cr-014-release-hygiene-gate` (`f469b84`), `feat/cr-015-portfolio-landing-sync` (`d64daa3`), and `CR-016` CI promotion merged via `--no-ff`; releases `v0.6.0`.
-
-### Added
-- `tests/test_release_hygiene.py`: Pre-public tracked-file secret/PII scanner and CI readiness assertions.
-- `docs/ci/ci.yml` -> `.github/workflows/ci.yml` & `scripts/publish_to_github.sh`: Automated CI verification and `CycloneDX` SBOM artifact generation.
-- `README.md` & `docs/ARCHITECTURE.md`: Added empirical concurrency and property verification benchmark table.
-
-### Verification Evidence
-- `./scripts/run_logged.sh cr015_ruff`: `All checks passed!`
-- `./scripts/run_logged.sh cr015_mypy`: `Success: no issues found in 13 source files`
-- `./scripts/run_logged.sh cr015_pytest`: `26 passed, 2 deselected`
-
-## [0.6.0] - 2026-11-22 — CR-014, CR-015 & CR-016: Pre-Public Hygiene Gate, Portfolio Sync & Public CI / CycloneDX Activation
-### Objective & Risk Mitigated
-- **Closed Residual Risk:** Enforced automated pre-public secret/PII hygiene checks, synchronized `README.md` and `docs/ARCHITECTURE.md` with live `btree_gist` TOCTOU concurrency (`23P01`) and property verification metrics, and activated GitHub Actions CI + `CycloneDX` SBOM generation.
-- **Traceability:** Branches `feat/cr-014-release-hygiene-gate` (`f469b84`), `feat/cr-015-portfolio-landing-sync` (`d64daa3`), and `CR-016` CI promotion merged via `--no-ff`; releases `v0.6.0`.
-
-### Added
-- `tests/test_release_hygiene.py`: Pre-public tracked-file secret/PII scanner and CI readiness assertions.
-- `docs/ci/ci.yml` -> `.github/workflows/ci.yml` & `scripts/publish_to_github.sh`: Automated CI verification and `CycloneDX` SBOM artifact generation.
-- `README.md` & `docs/ARCHITECTURE.md`: Added empirical concurrency and property verification benchmark table.
-
-### Verification Evidence
-- `./scripts/run_logged.sh cr015_ruff`: `All checks passed!`
-- `./scripts/run_logged.sh cr015_mypy`: `Success: no issues found in 13 source files`
-- `./scripts/run_logged.sh cr015_pytest`: `26 passed, 2 deselected`
 
 ## [0.6.0] - 2026-11-22 — CR-014, CR-015 & CR-016: Pre-Public Hygiene Gate, Portfolio Sync & Public CI / CycloneDX Activation
 ### Objective & Risk Mitigated

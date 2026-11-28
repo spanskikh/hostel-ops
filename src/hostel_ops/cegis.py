@@ -102,7 +102,7 @@ async def process_checkin_note(
                 continue
 
             last_event = event
-            verdict = verify_checkin_event(event, existing_bookings)
+            verdict = verify_checkin_event(event, existing_bookings, db_room_state=room_status)
             last_verdict = verdict
 
             if verdict.status == "SAT":
@@ -142,5 +142,20 @@ async def _smoke_demo() -> None:
         print(f"  Committed to rhino PostgreSQL! Bed state transitioned: {state} -> {new_state}")
 
 
+async def _offline_demo() -> None:
+    sample = CheckInEventProposal.model_validate({
+        "event_id": "evt_demo_001", "guest_name": "Markus Weber", "bed_id": "B-101-1",
+        "check_in_day": 326, "check_out_day": 329, "room_status": "CLEAN",
+        "ledger_legs": [
+            {"account": "CASH_REGISTER", "amount_cents": 13500, "memo": "Cash receipt"},
+            {"account": "ACCOMMODATION_REVENUE", "amount_cents": -13500, "memo": "Stay credit"},
+        ],
+    })
+    ok = verify_checkin_event(sample, [], db_room_state="CLEAN")
+    bad = verify_checkin_event(sample, [], db_room_state="DIRTY")
+    print(f"Offline Demo -> clean={ok.status} vol={ok.total_volume_cents} | dirty={bad.status}")
+
+
 if __name__ == "__main__":
-    asyncio.run(_smoke_demo())
+    import sys
+    asyncio.run(_offline_demo() if "--offline" in sys.argv else _smoke_demo())

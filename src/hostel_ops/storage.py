@@ -11,15 +11,17 @@ from hostel_ops.contracts import CheckInEventProposal, ExistingBooking, RoomClea
 DEFAULT_DSN = os.getenv(
     "POSTGRES_DSN", "postgresql://dev:dev@host.docker.internal:15432/hostel_ops"
 )
-DEFAULT_DUCKDB = os.getenv("AUDIT_DB_PATH", "/app/data/hostel_analytics.duckdb")
+DEFAULT_DUCKDB = os.getenv("AUDIT_DB_PATH", "data/hostel_analytics.duckdb")
 
 
 class HostelClusterStore:
-    """Гибридное хранилище: OLTP в PostgreSQL (rhino) + аналитика/аудит в DuckDB (hippo)."""
+    """Hybrid persistence store: PostgreSQL OLTP + DuckDB audit log."""
 
     def __init__(self, pg_dsn: str = DEFAULT_DSN, duck_path: str | Path = DEFAULT_DUCKDB) -> None:
         self._pg_dsn = pg_dsn
         self._duck_path = str(duck_path)
+        if self._duck_path != ":memory:":
+            Path(self._duck_path).parent.mkdir(parents=True, exist_ok=True)
 
     def init_schemas(self) -> None:
         with psycopg.connect(self._pg_dsn, autocommit=True) as conn:
@@ -138,7 +140,7 @@ class HostelClusterStore:
             return state, bookings
 
     def commit_verified_checkin(self, event: CheckInEventProposal) -> None:
-        """Атомарно фиксирует заезд, проводки тройной записи и переводит койку в DIRTY."""
+        """Atomically commit reservation, triple-entry legs, and DIRTY state transition."""
         with psycopg.connect(self._pg_dsn) as conn:
             with conn.transaction():
                 conn.execute(
@@ -166,10 +168,13 @@ class HostelClusterStore:
                         """,
                         (event.event_id, event.event_id, leg.account, leg.amount_cents, leg.memo),
                     )
-                conn.execute(
-                    "UPDATE beds SET clean_state = 'DIRTY' WHERE bed_id = %s;",
+                cur = conn.execute(
+                    "UPDATE beds SET clean_state = 'DIRTY' "
+                    "WHERE bed_id = %s AND clean_state = 'CLEAN';",
                     (event.bed_id,),
                 )
+                if cur.rowcount != 1:
+                    raise ValueError(f"Bed {event.bed_id} is no longer CLEAN")
 
     def log_audit(self, event_id: str, bed_id: str, status: str, volume: int, v_cnt: int) -> None:
         duck = duckdb.connect(self._duck_path)

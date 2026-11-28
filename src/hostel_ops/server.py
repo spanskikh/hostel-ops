@@ -14,12 +14,12 @@ mcp = FastMCP("hostel-ops-ledger")
 
 @mcp.tool()
 def audit_hostel_checkin(event_json: dict[str, Any]) -> dict[str, Any]:
-    """Проверяет событие заезда и проводки тройной записи через Z3 + состояние БД на rhino."""
+    """Verify check-in event and triple-entry legs via Z3 against live PostgreSQL state."""
     event = CheckInEventProposal.model_validate(event_json)
     store = HostelClusterStore()
     store.init_schemas()
-    _, bookings = store.fetch_bed_state_and_bookings(event.bed_id)
-    verdict = verify_checkin_event(event, bookings)
+    db_state, bookings = store.fetch_bed_state_and_bookings(event.bed_id)
+    verdict = verify_checkin_event(event, bookings, db_room_state=db_state)
     vol = verdict.total_volume_cents
     store.log_audit(event.event_id, event.bed_id, verdict.status, vol, len(verdict.violations))
     return verdict.model_dump()
@@ -27,7 +27,7 @@ def audit_hostel_checkin(event_json: dict[str, Any]) -> dict[str, Any]:
 
 @mcp.tool()
 async def ingest_operator_checkin_note(note: str, bed_id: str) -> dict[str, Any]:
-    """Парсит заметку администратора, верифицирует в Z3 и фиксирует в PostgreSQL на rhino."""
+    """Parse operator check-in note, verify invariants in Z3, and commit to PostgreSQL."""
     store = HostelClusterStore()
     store.init_schemas()
     state, bookings = store.fetch_bed_state_and_bookings(bed_id)

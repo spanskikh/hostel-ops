@@ -98,12 +98,23 @@ def audit_documentation(root: Path, require_capa_registry: bool = False) -> DocA
             )
         else:
             loaded[rel] = t.read_text(encoding="utf-8")
-    skip = {".venv", ".git", ".pytest_cache", ".mypy_cache", ".ruff_cache"}
+    skip = {".venv", ".git", ".pytest_cache", ".mypy_cache", ".ruff_cache", "audits"}
+    for pyf in sorted(root.rglob("*.py")):
+        if any(p in pyf.parts for p in (".venv", "venv", "__pycache__", ".pytest_cache")):
+            continue
+        if re.search(r"[\u0400-\u04FF]", pyf.read_text(encoding="utf-8")):
+            violations.append(
+                DocViolation(
+                    code=ViolationCode.LANGUAGE_DRIFT_CYRILLIC,
+                    file=str(pyf.relative_to(root)),
+                    detail="Cyrillic in Python source",
+                )
+            )
     for md in sorted(root.rglob("*.md")):
         if any(part in skip for part in md.parts):
             continue
         rmd, txt = str(md.relative_to(root)), md.read_text(encoding="utf-8")
-        if re.search(r"[А-Яа-яЁё]", txt):
+        if re.search(r"[\u0400-\u04FF]", txt):
             violations.append(
                 DocViolation(
                     code=ViolationCode.LANGUAGE_DRIFT_CYRILLIC,
@@ -267,10 +278,13 @@ def test_doc_auditor_catches_seeded_counterexamples(
     if defect_name == "missing_arch":
         (tmp_path / "docs/ARCHITECTURE.md").unlink()
     elif defect_name == "cyrillic_leak":
-        (tmp_path / "README.md").write_text("# Проект\n" + "x" * 130, encoding="utf-8")
+        (tmp_path / "README.md").write_text(
+            "# \u041f\u0440\u0438\u0432\u0435\u0442\n" + "x" * 130, encoding="utf-8"
+        )
     elif defect_name == "cyrillic_in_subdoc":
         (tmp_path / "docs/subdoc.md").write_text(
-            "# Subdoc\nПроверка кириллицы.\n", encoding="utf-8"
+            "# Subdoc\n\u041f\u0440\u0438\u0432\u0435\u0442.\n",
+            encoding="utf-8",
         )
     elif defect_name == "missing_risk_section":
         (tmp_path / "docs/ARCHITECTURE.md").write_text(

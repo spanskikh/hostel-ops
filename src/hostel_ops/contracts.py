@@ -9,7 +9,7 @@ AccountType = Literal["CASH_REGISTER", "BANK_TRANSFER", "GUEST_RECEIVABLE", "ACC
 
 
 class LedgerLeg(BaseModel):
-    """Проводка тройной записи (сумма всех legs в событии обязана быть равна 0 в центах)."""
+    """Single triple-entry ledger leg (event legs must sum to zero cents)."""
 
     account: AccountType
     amount_cents: int
@@ -17,7 +17,7 @@ class LedgerLeg(BaseModel):
 
 
 class ExistingBooking(BaseModel):
-    """Активное бронирование из PostgreSQL (дни представлены как целочисленный ordinal)."""
+    """Active bed reservation persisted in PostgreSQL."""
 
     booking_id: str
     bed_id: str
@@ -26,7 +26,7 @@ class ExistingBooking(BaseModel):
 
 
 class CheckInEventProposal(BaseModel):
-    """Структурированное событие заезда и оплаты, извлечённое из заметки администратора."""
+    """Structured check-in and settlement proposal parsed from operator notes."""
 
     event_id: str = Field(min_length=1, max_length=64)
     guest_name: str = Field(min_length=1, max_length=128)
@@ -38,7 +38,7 @@ class CheckInEventProposal(BaseModel):
 
 
 class HostelAuditVerdict(BaseModel):
-    """Вердикт Z3 по инвариантам бухгалтерии, овербукинга и состояния уборки."""
+    """Formal Z3 verification verdict for accounting, interval, and clean-state invariants."""
 
     status: Literal["SAT", "UNSAT"]
     event_id: str

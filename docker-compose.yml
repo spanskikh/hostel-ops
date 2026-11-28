@@ -1,21 +1,20 @@
 services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: dev
+      POSTGRES_PASSWORD: dev
+      POSTGRES_DB: hostel_ops
+    ports:
+      - "127.0.0.1:15432:5432"
   ledger:
     build: .
     image: hostel-ops-ledger:latest
-    pull_policy: never
-    env_file:
-      - path: .env
-        required: false
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
+    depends_on:
+      - postgres
+    environment:
+      POSTGRES_DSN: postgresql://dev:dev@postgres:5432/hostel_ops
+      OLLAMA_URL: ${OLLAMA_URL:-http://host.docker.internal:11434}
+      AUDIT_DB_PATH: /app/data/hostel_analytics.duckdb
     volumes:
       - ./data:/app/data
-    networks:
-      - default
-      - sandbox_net
-    mem_limit: 1g
-
-networks:
-  sandbox_net:
-    external: true
-    name: sandbox-init_default

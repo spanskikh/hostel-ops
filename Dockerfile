@@ -1,10 +1,7 @@
-FROM interview-ops-rag:latest
-
+FROM python:3.12-slim
 WORKDIR /app
-RUN rm -rf /app/src/* /app/tests/*
-COPY pyproject.toml ./
+COPY pyproject.toml README.md ./
 COPY src/ ./src/
+RUN pip install --no-cache-dir -e ".[dev]"
 COPY tests/ ./tests/
-
-ENV PYTHONPATH=/app/src
 CMD ["python", "-m", "hostel_ops.server"]
