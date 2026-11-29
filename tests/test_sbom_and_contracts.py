@@ -125,7 +125,7 @@ def test_cross_cluster_z3_budget_and_namespace_disjointness() -> None:
         if not candidate.is_dir():
             continue
         meta = tomllib.loads((candidate / "pyproject.toml").read_text(encoding="utf-8"))
-        assert meta["project"]["version"] in {"0.10.0", "0.10.1"}
+        assert meta["project"]["version"] in {"0.10.0", "0.10.1", "0.10.2"}
         assert meta["project"]["requires-python"] == ">=3.12"
         actual_tools = _extract_expected_tools_from_test(candidate / "tests/test_mcp_contracts.py")
         assert actual_tools == set(svc.tools)

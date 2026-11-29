@@ -19,7 +19,12 @@ def audit_hostel_checkin(event_json: dict[str, Any]) -> dict[str, Any]:
     store = HostelClusterStore()
     store.init_schemas()
     db_state, bookings = store.fetch_bed_state_and_bookings(event.bed_id)
-    verdict = verify_checkin_event(event, bookings, db_room_state=db_state)
+    verdict = verify_checkin_event(
+        event,
+        bookings,
+        db_room_state=db_state,
+        expected_bed_id=event.bed_id,
+    )
     vol = verdict.total_volume_cents
     store.log_audit(event.event_id, event.bed_id, verdict.status, vol, len(verdict.violations))
     return verdict.model_dump()
@@ -33,6 +38,10 @@ async def ingest_operator_checkin_note(note: str, bed_id: str) -> dict[str, Any]
     state, bookings = store.fetch_bed_state_and_bookings(bed_id)
     res = await process_checkin_note(note, bed_id, state, bookings)
     if res.converged and res.event and res.verdict:
+        if res.event.bed_id != bed_id:
+            raise ValueError(
+                f"Bed-binding violation: event bed '{res.event.bed_id}' != '{bed_id}'"
+            )
         store.commit_verified_checkin(res.event)
         vol = res.verdict.total_volume_cents
         store.log_audit(res.event.event_id, bed_id, "SAT", vol, 0)

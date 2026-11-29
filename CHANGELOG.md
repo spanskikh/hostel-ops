@@ -2,11 +2,30 @@
 
 All notable changes and formal Change Requests (CRs) for `hostel-ops` are documented in this file.
 
+## [0.10.2] - 2026-11-29 — Phase B Verification Remediation (`BUG-010`, `BUG-011`, `CAPA-015`, `CAPA-016`)
+### Objective & Risk Mitigated
+- **Closed Residual Risk:** Eliminated cross-bed state-binding bypass and audit-log spoofing (`BUG-010`), replaced ceremonial `Z3` tracking predicates with genuine iterative `solver.unsat_core()` extraction (`BUG-011`), hardened PEP 517 packaging, non-root `Dockerfile`, `docker-compose.yml` healthchecks, and CI/test hygiene (`CAPA-015`), and synchronized `README.md`, `docs/ARCHITECTURE.md`, and `docs/ENGINEERING_PROFILE.md` (`CAPA-016`).
+- **Traceability:** Phase B Verification Re-Audit (`audits/phase_b_verification_re_audit_report_hostel_ops_v0_10_1.md`); `BUG-010`, `BUG-011`, `CAPA-015`, `CAPA-016`.
+
+### Fixed & Changed
+- **BUG-010 (Cross-Bed State-Binding & Storage Integrity):** Added `expected_bed_id: str | None = None` (`inv_bed_binding`) in `src/hostel_ops/verifier.py`, forwarded `expected_bed_id=bed_id` in `src/hostel_ops/cegis.py`, enforced pre-commit `res.event.bed_id == bed_id` in `src/hostel_ops/server.py`, and hardened `src/hostel_ops/storage.py` with `beds.clean_state` `CHECK`, `triple_ledger` `REFERENCES bookings(booking_id)`, pre-commit zero-sum/volume guards, thread-locked `DuckDB` writes, and process-level `init_schemas()` caching.
+- **BUG-011 (Genuine Iterative Z3 `unsat_core()`):** Refactored `verify_checkin_event` to encode invariants under assumption literals (`Implies(atom, expr)`), iteratively peel `solver.unsat_core()` to collect all minimal cores deterministically into `HostelAuditVerdict.unsat_cores`, and removed dead `reasons["inv_clean"]` and plain-Python `if` violation recomputation.
+- **CAPA-015 (Packaging, Non-Root Docker, Compose, Env Vars & Tests):** Added PEP 517 `[build-system]` and `[tool.setuptools.packages.find]` (`version = "0.10.2"`) in `pyproject.toml`; hardened `Dockerfile` (`USER appuser`, `pip install --no-cache-dir .`) and `docker-compose.yml` (`pg_isready` `healthcheck`, `condition: service_healthy`, `host-gateway`, `stdin_open: true`, named volumes); standardized `POSTGRES_DSN` and `OLLAMA_URL` defaults across `src/` and `tests/`; aligned `.github/workflows/ci.yml`; added `httpx.MockTransport` CEGIS tests (`tests/test_cegis_mock_transport.py`), `rowcount == 0` rollback and balance-guard unit tests, and expanded `Hypothesis` fuzzing.
+- **CAPA-016 (Hygiene & Docs Sync):** Replaced username-specific path regex in `tests/test_release_hygiene.py` with generic `r"/(?:home|Users)/[A-Za-z0-9._-]+/"` plus non-`.git` Docker fallback; updated `cegis.py::_offline_demo()` to print `unsat_cores` and `violations`; refreshed `README.md`, `docs/ARCHITECTURE.md`, and `docs/ENGINEERING_PROFILE.md`.
+
+### Verification Evidence
+- `./scripts/run_logged.sh v0102_final_ruff -- .venv/bin/ruff check src tests`: `All checks passed!` (`0` errors).
+- `./scripts/run_logged.sh v0102_final_mypy -- .venv/bin/mypy src tests --strict`: `Success: no issues found in 16 source files`.
+- `./scripts/run_logged.sh v0102_final_pytest -- .venv/bin/pytest -v -m "not integration"`: `45 passed, 2 deselected`.
+
 ## [0.10.1] - 2026-11-28
 
 ### Fixed
 - **BUG-006:** Pass authoritative PostgreSQL `clean_state` into `verify_checkin_event` and guard `commit_verified_checkin` with `WHERE clean_state = 'CLEAN'`.
-- **CAPA-014 & FEAT-011:** Add Z3 `unsat_core()` diagnostics, English-only `*.py` hygiene gate, deduplicated `CHANGELOG.md`, standalone Docker setup, and `--offline` demo.
+- **CAPA-014 & FEAT-011:** Add English-only `*.py` hygiene gate, deduplicated `CHANGELOG.md`, standalone Docker setup, and `--offline` demo (genuine `Z3 unsat_core()` extraction completed in `v0.10.2` under `BUG-011`).
+
+### Verification Evidence
+- Commit `dc4e07f`: `./scripts/run_logged.sh v0101_ruff` (`0` errors), `v0101_mypy` (`0` issues), `v0101_pytest` (`31 passed, 2 deselected`).
 
 ## [0.10.0] - 2026-11-23 — CR-029..CR-031: Cross-Agent Traceability, Red-Teaming, Business UAT & Version Sync
 ### Objective & Risk Mitigated

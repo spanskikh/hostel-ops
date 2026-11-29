@@ -194,6 +194,7 @@ async def test_stdio_z3_sat_and_unsat_checkin_audits() -> None:
             unsat_data = _extract_payload(unsat_res)
             assert unsat_data["status"] == "UNSAT"
             assert len(unsat_data["violations"]) >= 1
+            assert len(unsat_data["unsat_cores"]) >= 1
 
             ingest_res = await session.call_tool(
                 "ingest_operator_checkin_note",

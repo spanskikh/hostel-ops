@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import threading
 from pathlib import Path
 
 import duckdb
@@ -9,21 +10,51 @@ import psycopg
 from hostel_ops.contracts import CheckInEventProposal, ExistingBooking, RoomCleanState
 
 DEFAULT_DSN = os.getenv(
-    "POSTGRES_DSN", "postgresql://dev:dev@host.docker.internal:15432/hostel_ops"
+    "POSTGRES_DSN", "postgresql://dev:dev@127.0.0.1:15432/hostel_ops"
 )
 DEFAULT_DUCKDB = os.getenv("AUDIT_DB_PATH", "data/hostel_analytics.duckdb")
+
+_INIT_LOCK = threading.Lock()
+_DUCK_LOCK = threading.Lock()
+_INITIALIZED_SCHEMAS: set[tuple[str, str]] = set()
 
 
 class HostelClusterStore:
     """Hybrid persistence store: PostgreSQL OLTP + DuckDB audit log."""
 
-    def __init__(self, pg_dsn: str = DEFAULT_DSN, duck_path: str | Path = DEFAULT_DUCKDB) -> None:
-        self._pg_dsn = pg_dsn
-        self._duck_path = str(duck_path)
+    def __init__(
+        self,
+        pg_dsn: str | None = None,
+        duck_path: str | Path | None = None,
+    ) -> None:
+        self._pg_dsn = (
+            pg_dsn if pg_dsn is not None else os.getenv("POSTGRES_DSN", DEFAULT_DSN)
+        )
+        resolved_duck = (
+            duck_path
+            if duck_path is not None
+            else os.getenv("AUDIT_DB_PATH", DEFAULT_DUCKDB)
+        )
+        self._duck_path = str(resolved_duck)
         if self._duck_path != ":memory:":
             Path(self._duck_path).parent.mkdir(parents=True, exist_ok=True)
 
-    def init_schemas(self) -> None:
+    @classmethod
+    def reset_schema_cache(cls) -> None:
+        """Clear process-level schema initialization cache (primarily for tests)."""
+        with _INIT_LOCK:
+            _INITIALIZED_SCHEMAS.clear()
+
+    def init_schemas(self, *, force: bool = False) -> None:
+        """Idempotently initialize PostgreSQL and DuckDB schemas once per process."""
+        cache_key = (self._pg_dsn, self._duck_path)
+        with _INIT_LOCK:
+            if not force and cache_key in _INITIALIZED_SCHEMAS:
+                return
+            self._apply_schemas()
+            _INITIALIZED_SCHEMAS.add(cache_key)
+
+    def _apply_schemas(self) -> None:
         with psycopg.connect(self._pg_dsn, autocommit=True) as conn:
             conn.execute("CREATE EXTENSION IF NOT EXISTS btree_gist;")
             conn.execute(
@@ -31,8 +62,25 @@ class HostelClusterStore:
                 CREATE TABLE IF NOT EXISTS beds (
                     bed_id VARCHAR(32) PRIMARY KEY,
                     room_code VARCHAR(16) NOT NULL,
-                    clean_state VARCHAR(16) NOT NULL
+                    clean_state VARCHAR(16) NOT NULL,
+                    CONSTRAINT beds_clean_state_chk
+                        CHECK (clean_state IN ('CLEAN', 'DIRTY', 'MAINTENANCE'))
                 );
+                """
+            )
+            conn.execute(
+                """
+                DO $$
+                BEGIN
+                    IF NOT EXISTS (
+                        SELECT 1 FROM pg_constraint WHERE conname = 'beds_clean_state_chk'
+                    ) THEN
+                        ALTER TABLE beds
+                        ADD CONSTRAINT beds_clean_state_chk
+                        CHECK (clean_state IN ('CLEAN', 'DIRTY', 'MAINTENANCE'));
+                    END IF;
+                END
+                $$;
                 """
             )
             conn.execute(
@@ -73,7 +121,9 @@ class HostelClusterStore:
                 CREATE TABLE IF NOT EXISTS triple_ledger (
                     entry_id SERIAL PRIMARY KEY,
                     event_id VARCHAR(64) NOT NULL,
-                    booking_id VARCHAR(64) NOT NULL,
+                    booking_id VARCHAR(64) NOT NULL
+                        CONSTRAINT triple_ledger_booking_id_fkey
+                        REFERENCES bookings(booking_id),
                     account VARCHAR(32) NOT NULL,
                     amount_cents INTEGER NOT NULL,
                     memo VARCHAR(128) NOT NULL,
@@ -81,24 +131,41 @@ class HostelClusterStore:
                 );
                 """
             )
-
-        duck = duckdb.connect(self._duck_path)
-        try:
-            duck.execute("SET memory_limit='512MB'; SET threads=2;")
-            duck.execute(
+            conn.execute(
                 """
-                CREATE TABLE IF NOT EXISTS event_audit_log (
-                    ts TIMESTAMP DEFAULT current_timestamp,
-                    event_id VARCHAR NOT NULL,
-                    bed_id VARCHAR NOT NULL,
-                    status VARCHAR NOT NULL,
-                    volume_cents INTEGER NOT NULL,
-                    violations_count INTEGER NOT NULL
-                );
+                DO $$
+                BEGIN
+                    IF NOT EXISTS (
+                        SELECT 1 FROM pg_constraint
+                        WHERE conname = 'triple_ledger_booking_id_fkey'
+                    ) THEN
+                        ALTER TABLE triple_ledger
+                        ADD CONSTRAINT triple_ledger_booking_id_fkey
+                        FOREIGN KEY (booking_id) REFERENCES bookings(booking_id);
+                    END IF;
+                END
+                $$;
                 """
             )
-        finally:
-            duck.close()
+
+        with _DUCK_LOCK:
+            duck = duckdb.connect(self._duck_path)
+            try:
+                duck.execute("SET memory_limit='512MB'; SET threads=2;")
+                duck.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS event_audit_log (
+                        ts TIMESTAMP DEFAULT current_timestamp,
+                        event_id VARCHAR NOT NULL,
+                        bed_id VARCHAR NOT NULL,
+                        status VARCHAR NOT NULL,
+                        volume_cents INTEGER NOT NULL,
+                        violations_count INTEGER NOT NULL
+                    );
+                    """
+                )
+            finally:
+                duck.close()
 
     def upsert_bed(self, bed_id: str, room_code: str, clean_state: RoomCleanState) -> None:
         with psycopg.connect(self._pg_dsn, autocommit=True) as conn:
@@ -141,8 +208,19 @@ class HostelClusterStore:
 
     def commit_verified_checkin(self, event: CheckInEventProposal) -> None:
         """Atomically commit reservation, triple-entry legs, and DIRTY state transition."""
+        balance = sum(leg.amount_cents for leg in event.ledger_legs)
+        if balance != 0:
+            raise ValueError(f"Triple-entry imbalance: sum(amount_cents)={balance} != 0")
+        positive_volume = sum(max(0, leg.amount_cents) for leg in event.ledger_legs)
+        if positive_volume <= 0:
+            raise ValueError("Zero-volume ledger entry is forbidden")
+
         with psycopg.connect(self._pg_dsn) as conn:
             with conn.transaction():
+                conn.execute(
+                    "SELECT clean_state FROM beds WHERE bed_id = %s FOR UPDATE;",
+                    (event.bed_id,),
+                )
                 conn.execute(
                     """
                     INSERT INTO bookings (
@@ -177,14 +255,15 @@ class HostelClusterStore:
                     raise ValueError(f"Bed {event.bed_id} is no longer CLEAN")
 
     def log_audit(self, event_id: str, bed_id: str, status: str, volume: int, v_cnt: int) -> None:
-        duck = duckdb.connect(self._duck_path)
-        try:
-            duck.execute(
-                "INSERT INTO event_audit_log VALUES (current_timestamp, ?, ?, ?, ?, ?);",
-                [event_id, bed_id, status, volume, v_cnt],
-            )
-        finally:
-            duck.close()
+        with _DUCK_LOCK:
+            duck = duckdb.connect(self._duck_path)
+            try:
+                duck.execute(
+                    "INSERT INTO event_audit_log VALUES (current_timestamp, ?, ?, ?, ?, ?);",
+                    [event_id, bed_id, status, volume, v_cnt],
+                )
+            finally:
+                duck.close()
 
     def complete_housekeeping_cleaning(self, bed_id: str) -> RoomCleanState:
         """Transition a DIRTY bed back to CLEAN after housekeeping completion."""
@@ -198,7 +277,9 @@ class HostelClusterStore:
                     raise ValueError(f"Unknown bed_id '{bed_id}'")
                 current = str(row[0])
                 if current == "MAINTENANCE":
-                    raise ValueError(f"Bed '{bed_id}' is in MAINTENANCE and cannot be marked CLEAN")
+                    raise ValueError(
+                        f"Bed '{bed_id}' is in MAINTENANCE and cannot be marked CLEAN"
+                    )
                 conn.execute(
                     "UPDATE beds SET clean_state = 'CLEAN' WHERE bed_id = %s;",
                     (bed_id,),

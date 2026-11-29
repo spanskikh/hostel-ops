@@ -13,8 +13,8 @@ from hostel_ops.contracts import CheckInEventProposal, LedgerLeg
 from hostel_ops.storage import HostelClusterStore
 
 LIVE_PG_DSN = os.getenv(
-    "HOSTEL_PG_DSN",
-    "postgresql://dev:devpass@127.0.0.1:15432/hostel_ops",
+    "POSTGRES_DSN",
+    "postgresql://dev:dev@127.0.0.1:15432/hostel_ops",
 )
 
 

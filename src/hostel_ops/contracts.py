@@ -38,9 +38,10 @@ class CheckInEventProposal(BaseModel):
 
 
 class HostelAuditVerdict(BaseModel):
-    """Formal Z3 verification verdict for accounting, interval, and clean-state invariants."""
+    """Formal Z3 verdict for accounting, interval, clean-state, and bed-binding rules."""
 
     status: Literal["SAT", "UNSAT"]
     event_id: str
     total_volume_cents: int
     violations: list[str] = Field(default_factory=list)
+    unsat_cores: list[str] = Field(default_factory=list)

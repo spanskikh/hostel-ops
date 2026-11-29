@@ -18,7 +18,7 @@ from hostel_ops.contracts import (
 from hostel_ops.storage import HostelClusterStore
 from hostel_ops.verifier import verify_checkin_event
 
-DEFAULT_OLLAMA_URL = os.getenv("OLLAMA_URL", "http://ollama:11434")
+DEFAULT_OLLAMA_URL = os.getenv("OLLAMA_URL", "http://127.0.0.1:11434")
 DEFAULT_MODEL = os.getenv("CHAT_MODEL", "qwen2.5-coder:7b")
 
 
@@ -102,10 +102,15 @@ async def process_checkin_note(
                 continue
 
             last_event = event
-            verdict = verify_checkin_event(event, existing_bookings, db_room_state=room_status)
+            verdict = verify_checkin_event(
+                event,
+                existing_bookings,
+                db_room_state=room_status,
+                expected_bed_id=bed_id,
+            )
             last_verdict = verdict
 
-            if verdict.status == "SAT":
+            if verdict.status == "SAT" and event.bed_id == bed_id:
                 return HostelCegisResult(
                     converged=True,
                     iterations=step + 1,
@@ -135,27 +140,51 @@ async def _smoke_demo() -> None:
     res = await process_checkin_note(note, "B-101-1", state, bookings, max_iters=3)
     print(f"CEGIS Converged: {res.converged} in {res.iterations} iter(s)")
     if res.converged and res.event and res.verdict:
+        if res.event.bed_id != "B-101-1":
+            raise ValueError(f"Bed-binding mismatch: {res.event.bed_id} != B-101-1")
         store.commit_verified_checkin(res.event)
         vol = res.verdict.total_volume_cents
         store.log_audit(res.event.event_id, res.event.bed_id, "SAT", vol, 0)
         new_state, _ = store.fetch_bed_state_and_bookings("B-101-1")
-        print(f"  Committed to rhino PostgreSQL! Bed state transitioned: {state} -> {new_state}")
+        print(f"  Committed to PostgreSQL! Bed state transitioned: {state} -> {new_state}")
 
 
 async def _offline_demo() -> None:
     sample = CheckInEventProposal.model_validate({
-        "event_id": "evt_demo_001", "guest_name": "Markus Weber", "bed_id": "B-101-1",
-        "check_in_day": 326, "check_out_day": 329, "room_status": "CLEAN",
+        "event_id": "evt_demo_001",
+        "guest_name": "Markus Weber",
+        "bed_id": "B-101-1",
+        "check_in_day": 326,
+        "check_out_day": 329,
+        "room_status": "CLEAN",
         "ledger_legs": [
             {"account": "CASH_REGISTER", "amount_cents": 13500, "memo": "Cash receipt"},
             {"account": "ACCOMMODATION_REVENUE", "amount_cents": -13500, "memo": "Stay credit"},
         ],
     })
-    ok = verify_checkin_event(sample, [], db_room_state="CLEAN")
-    bad = verify_checkin_event(sample, [], db_room_state="DIRTY")
-    print(f"Offline Demo -> clean={ok.status} vol={ok.total_volume_cents} | dirty={bad.status}")
+    ok = verify_checkin_event(
+        sample, [], db_room_state="CLEAN", expected_bed_id="B-101-1"
+    )
+    overlap = ExistingBooking(
+        booking_id="bk_prev",
+        bed_id="B-101-1",
+        check_in_day=327,
+        check_out_day=330,
+    )
+    bad = verify_checkin_event(
+        sample,
+        [overlap],
+        db_room_state="DIRTY",
+        expected_bed_id="B-101-1",
+    )
+    print(
+        f"Offline Demo -> clean={ok.status} vol={ok.total_volume_cents} "
+        f"| rejected={bad.status} cores={bad.unsat_cores}"
+    )
+    print(f"  Violations: {bad.violations}")
 
 
 if __name__ == "__main__":
     import sys
+
     asyncio.run(_offline_demo() if "--offline" in sys.argv else _smoke_demo())
