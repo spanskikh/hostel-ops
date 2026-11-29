@@ -2,6 +2,16 @@
 
 All notable changes and formal Change Requests (CRs) for `hostel-ops` are documented in this file.
 
+## [1.0.0] - 2026-11-29 — CR-034: Release v1.0.0 Cluster Version Sync & Contract Parity
+### Objective & Risk Mitigated
+- **Closed Residual Risk:** Synchronized v1.0.0 version freeze and CycloneDX SBOM / MCP contract parity for the spanskikh/sandbox-init Release Evidence Bundle (CR-034).
+- **Traceability:** Change Request `CR-034` (`FEAT-008`), `CAPA-011` (`pyproject.toml` bumped to `1.0.0`, `tests/test_sbom_and_contracts.py`, `docs/ENGINEERING_PROFILE.md`, `CHANGELOG.md`).
+
+### Verification Evidence
+- `./scripts/run_logged.sh v100_ruff -- .venv/bin/ruff check src tests`: `All checks passed!` (`EXIT_CODE: 0`).
+- `./scripts/run_logged.sh v100_mypy -- .venv/bin/mypy src tests --strict`: `Success: no issues found in 16 source files` (`EXIT_CODE: 0`).
+- `./scripts/run_logged.sh v100_pytest -- .venv/bin/pytest -v -m "not integration"`: `47 passed, 2 deselected` (`EXIT_CODE: 0`).
+
 ## [0.10.2] - 2026-11-29 — Phase B Verification Remediation (`BUG-010`, `BUG-011`, `CAPA-015`, `CAPA-016`)
 ### Objective & Risk Mitigated
 - **Closed Residual Risk:** Eliminated cross-bed state-binding bypass and audit-log spoofing (`BUG-010`), replaced ceremonial `Z3` tracking predicates with genuine iterative `solver.unsat_core()` extraction (`BUG-011`), hardened PEP 517 packaging, non-root `Dockerfile`, `docker-compose.yml` healthchecks, and CI/test hygiene (`CAPA-015`), and synchronized `README.md`, `docs/ARCHITECTURE.md`, and `docs/ENGINEERING_PROFILE.md` (`CAPA-016`).

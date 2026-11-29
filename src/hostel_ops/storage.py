@@ -151,21 +151,29 @@ class HostelClusterStore:
         with _DUCK_LOCK:
             duck = duckdb.connect(self._duck_path)
             try:
-                duck.execute("SET memory_limit='512MB'; SET threads=2;")
-                duck.execute(
-                    """
-                    CREATE TABLE IF NOT EXISTS event_audit_log (
-                        ts TIMESTAMP DEFAULT current_timestamp,
-                        event_id VARCHAR NOT NULL,
-                        bed_id VARCHAR NOT NULL,
-                        status VARCHAR NOT NULL,
-                        volume_cents INTEGER NOT NULL,
-                        violations_count INTEGER NOT NULL
-                    );
-                    """
-                )
+                self._ensure_duckdb_schema(duck)
             finally:
                 duck.close()
+
+    def _ensure_duckdb_schema(self, duck: duckdb.DuckDBPyConnection) -> None:
+        duck.execute("SET memory_limit='512MB'; SET threads=2;")
+        duck.execute(
+            """
+            CREATE TABLE IF NOT EXISTS event_audit_log (
+                ts TIMESTAMP DEFAULT current_timestamp,
+                event_id VARCHAR NOT NULL,
+                bed_id VARCHAR NOT NULL,
+                status VARCHAR NOT NULL,
+                volume_cents INTEGER NOT NULL,
+                violations_count INTEGER NOT NULL,
+                details VARCHAR DEFAULT ''
+            );
+            """
+        )
+        duck.execute(
+            "ALTER TABLE event_audit_log "
+            "ADD COLUMN IF NOT EXISTS details VARCHAR DEFAULT '';"
+        )
 
     def upsert_bed(self, bed_id: str, room_code: str, clean_state: RoomCleanState) -> None:
         with psycopg.connect(self._pg_dsn, autocommit=True) as conn:
@@ -254,13 +262,25 @@ class HostelClusterStore:
                 if cur.rowcount != 1:
                     raise ValueError(f"Bed {event.bed_id} is no longer CLEAN")
 
-    def log_audit(self, event_id: str, bed_id: str, status: str, volume: int, v_cnt: int) -> None:
+    def log_audit(
+        self,
+        event_id: str,
+        bed_id: str,
+        status: str,
+        volume: int,
+        v_cnt: int,
+        details: str = "",
+    ) -> None:
         with _DUCK_LOCK:
             duck = duckdb.connect(self._duck_path)
             try:
+                self._ensure_duckdb_schema(duck)
                 duck.execute(
-                    "INSERT INTO event_audit_log VALUES (current_timestamp, ?, ?, ?, ?, ?);",
-                    [event_id, bed_id, status, volume, v_cnt],
+                    "INSERT INTO event_audit_log "
+                    "(ts, event_id, bed_id, status, volume_cents, "
+                    "violations_count, details) "
+                    "VALUES (current_timestamp, ?, ?, ?, ?, ?, ?);",
+                    [event_id, bed_id, status, volume, v_cnt, details],
                 )
             finally:
                 duck.close()

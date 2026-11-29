@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from typing import Any
 
 from fastmcp import FastMCP
@@ -39,12 +40,65 @@ async def ingest_operator_checkin_note(note: str, bed_id: str) -> dict[str, Any]
     res = await process_checkin_note(note, bed_id, state, bookings)
     if res.converged and res.event and res.verdict:
         if res.event.bed_id != bed_id:
-            raise ValueError(
-                f"Bed-binding violation: event bed '{res.event.bed_id}' != '{bed_id}'"
+            msg = (
+                f"Bed-binding violation: event bed "
+                f"'{res.event.bed_id}' != '{bed_id}'"
             )
+            detail_json = json.dumps(
+                {
+                    "verdict": "UNSAT",
+                    "violations": [msg],
+                    "unsat_cores": ["inv_bed_binding"],
+                },
+                sort_keys=True,
+            )
+            store.log_audit(
+                res.event.event_id,
+                bed_id,
+                "REJECTED",
+                res.verdict.total_volume_cents,
+                1,
+                details=detail_json,
+            )
+            raise ValueError(msg)
         store.commit_verified_checkin(res.event)
         vol = res.verdict.total_volume_cents
         store.log_audit(res.event.event_id, bed_id, "SAT", vol, 0)
+    else:
+        event_id = (
+            res.verdict.event_id
+            if res.verdict is not None
+            else (
+                res.event.event_id
+                if res.event is not None
+                else "rejected_unparsed"
+            )
+        )
+        vol = res.verdict.total_volume_cents if res.verdict is not None else 0
+        violations = (
+            list(res.verdict.violations)
+            if res.verdict is not None and res.verdict.violations
+            else ["Check-in note rejected: CEGIS failed to converge"]
+        )
+        unsat_cores = (
+            list(res.verdict.unsat_cores) if res.verdict is not None else []
+        )
+        detail_json = json.dumps(
+            {
+                "verdict": res.verdict.status if res.verdict is not None else "UNSAT",
+                "violations": violations,
+                "unsat_cores": unsat_cores,
+            },
+            sort_keys=True,
+        )
+        store.log_audit(
+            event_id,
+            bed_id,
+            "REJECTED",
+            vol,
+            len(violations),
+            details=detail_json,
+        )
     return {
         "converged": res.converged,
         "iterations": res.iterations,
