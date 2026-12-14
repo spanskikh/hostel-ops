@@ -48,4 +48,5 @@ asyncio_default_fixture_loop_scope = "function"
 
 markers = [
     "integration: live cluster tests against PostgreSQL on rhino via 127.0.0.1:15432",
+    "ac: acceptance criteria traceability marker",
 ]

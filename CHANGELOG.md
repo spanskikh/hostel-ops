@@ -2,6 +2,21 @@
 
 All notable changes and formal Change Requests (CRs) for `hostel-ops` are documented in this file.
 
+## [Unreleased] - 2026-12-14 — CR-048: Cross-Cluster MCP Tool Baseline Sync (`FEAT-031`)
+### Objective & Risk Mitigated
+- **Closed Residual Risk:** Replaced stale hardcoded 5-repo / `20`-tool `CLUSTER_CONTRACTS` assertions in `tests/test_sbom_and_contracts.py` with a stdlib-only `spanskikh/cluster_manifest.json` loader and an embedded `28`-tool / `6`-service standalone CI fallback (including `telemetry-ops` `0.2.0` on `rhino` and `logistics-ops` `2.0.0`), eliminating cross-cluster contract drift without adding external dependencies or bumping `[project].version` (`1.0.0`).
+- **Traceability:** Change Request `CR-048` (`FEAT-031`, `CAPA-020`, `CAPA-021`, `CAPA-022`), `ADR-HOS-005`.
+
+### Added & Changed
+- `tests/test_sbom_and_contracts.py`: Added `_FALLBACK_MANIFEST`, `_CLUSTER_NODE_BUDGETS`, `_load_cluster_manifest()`, `_build_cluster_contracts()`, `@*.tool` AST decorator fallback in `_extract_mcp_tool_names()`, exact sibling `pyproject.toml` version parity assertions, and `@pytest.mark.ac("AC-01".."AC-03")` contract/fallback/AST tests.
+- `pyproject.toml`: Registered `"ac: acceptance criteria traceability marker"` under `[tool.pytest.ini_options] markers` (keeping `[project].version = "1.0.0"` unchanged).
+- `docs/ARCHITECTURE.md`: Recorded `ADR-HOS-005` for manifest-driven cross-cluster contract parity.
+
+### Verification Evidence
+- `./scripts/run_logged.sh cr048_ruff -- .venv/bin/ruff check src tests`: `All checks passed!` (`EXIT_CODE: 0`).
+- `./scripts/run_logged.sh cr048_mypy -- .venv/bin/mypy src tests --strict`: `Success: no issues found in 16 source files` (`EXIT_CODE: 0`).
+- `.venv/bin/pytest -v -m "not integration"`: `49 passed, 2 deselected` (`EXIT_CODE: 0`).
+
 ## [1.0.0] - 2026-11-29 — CR-034: Release v1.0.0 Cluster Version Sync & Contract Parity
 ### Objective & Risk Mitigated
 - **Closed Residual Risk:** Synchronized v1.0.0 version freeze and CycloneDX SBOM / MCP contract parity for the spanskikh/sandbox-init Release Evidence Bundle (CR-034).
