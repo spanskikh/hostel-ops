@@ -76,7 +76,7 @@ LINK_RE = re.compile(r"\[[^\]]+\]\(([^)#\s]+)(?:#[^)]*)?\)")
 def audit_documentation(root: Path, require_capa_registry: bool = False) -> DocAuditReport:
     del require_capa_registry
     violations: list[DocViolation] = []
-    for dup in ("DEVPROCESS.md", "RELEASES.md", "docs/DEFECTS_AND_CAPA.md", "docs/releases"):
+    for dup in ("DEVPROCESS.md", "RELEASES.md", "docs/BACKLOG.md", "docs/releases"):
         if (root / dup).exists():
             violations.append(
                 DocViolation(
