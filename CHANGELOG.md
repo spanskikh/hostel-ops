@@ -2,6 +2,11 @@
 
 All notable changes and formal Change Requests (CRs) for `hostel-ops` are documented in this file.
 
+## [1.2.0] - 2026-12-18 — CR-053: Product end-user workflow UIs, Z3 guards, read-only DuckDB reporting & 6-repo executive rollup (FEAT-034..037)
+### Objective & Risk Mitigated
+- **Traceability:** Change Request `CR-053` (`CAPA-025`).
+- **Summary:** Product end-user workflow UIs, Z3 guards, read-only DuckDB reporting & 6-repo executive rollup (FEAT-034..037)
+
 ## [1.1.0] - 2026-12-14 — CR-050: Manifest-Driven Cluster Version & Contract Sync (`CAPA-026`, `CAPA-025`)
 ### Objective & Risk Mitigated
 - **Closed Residual Risk:** Replaced brittle fallback-vs-live version equality checks and stale `sandbox-init` version assumptions in `tests/test_sbom_and_contracts.py` with stdlib-only dynamic `spanskikh/cluster_manifest.json` resolution paired with a forward-compatible SemVer-floor standalone CI fallback (`>=` on fallback, exact `==` on live manifest), preventing recurring `CAPA-025` minor-bump cascades across sibling repositories.
